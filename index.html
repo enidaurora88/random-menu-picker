@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>今天吃什么 - 随机菜单抽取</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&display=swap');
+        
+        * {
+            font-family: 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #FFF9F5 0%, #FFF0E6 100%);
+            min-height: 100vh;
+        }
+        
+        /* 抽奖机动画 */
+        @keyframes slot-scroll {
+            0% { transform: translateY(0); }
+            100% { transform: translateY(-50%); }
+        }
+        
+        @keyframes pulse-glow {
+            0%, 100% { box-shadow: 0 0 20px rgba(255, 107, 107, 0.4); }
+            50% { box-shadow: 0 0 40px rgba(255, 107, 107, 0.8); }
+        }
+        
+        @keyframes bounce-in {
+            0% { transform: scale(0.3); opacity: 0; }
+            50% { transform: scale(1.05); }
+            70% { transform: scale(0.9); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        
+        @keyframes shine {
+            0% { background-position: -200% center; }
+            100% { background-position: 200% center; }
+        }
+        
+        .slot-machine {
+            background: linear-gradient(145deg, #ffffff 0%, #f8f8f8 100%);
+            box-shadow: 
+                inset 0 2px 4px rgba(0,0,0,0.05),
+                0 8px 32px rgba(0,0,0,0.1);
+        }
+        
+        .slot-window {
+            background: linear-gradient(180deg, #f0f0f0 0%, #ffffff 20%, #ffffff 80%, #f0f0f0 100%);
+            box-shadow: inset 0 4px 8px rgba(0,0,0,0.1);
+            overflow: hidden;
+            position: relative;
+        }
+        
+        .slot-window::before,
+        .slot-window::after {
+            content: '';
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 40px;
+            z-index: 10;
+            pointer-events: none;
+        }
+        
+        .slot-window::before {
+            top: 0;
+            background: linear-gradient(180deg, rgba(240,240,240,1) 0%, rgba(240,240,240,0) 100%);
+        }
+        
+        .slot-window::after {
+            bottom: 0;
+            background: linear-gradient(0deg, rgba(240,240,240,1) 0%, rgba(240,240,240,0) 100%);
+        }
+        
+        .slot-item {
+            height: 80px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: #666;
+            transition: all 0.1s ease;
+        }
+        
+        .slot-item.active {
+            color: #FF6B6B;
+            font-size: 2rem;
+            font-weight: 700;
+            text-shadow: 0 2px 4px rgba(255, 107, 107, 0.3);
+        }
+        
+        .slot-scroll {
+            animation: slot-scroll 0.5s linear infinite;
+        }
+        
+        .menu-card {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .menu-card.active {
+            background: linear-gradient(135deg, #FF6B6B 0%, #FF8E53 100%);
+            color: white;
+            transform: scale(1.05);
+            box-shadow: 0 10px 30px rgba(255, 107, 107, 0.4);
+        }
+        
+        .menu-card.winner {
+            background: linear-gradient(135deg, #FF6B6B 0%, #FF8E53 100%);
+            color: white;
+            transform: scale(1.1);
+            box-shadow: 0 0 50px rgba(255, 107, 107, 0.6);
+            animation: pulse-glow 1s ease-in-out infinite;
+        }
+        
+        .result-modal {
+            animation: bounce-in 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+        }
+        
+        .confirm-modal {
+            animation: bounce-in 0.3s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #FF6B6B 0%, #FF8E53 100%);
+            transition: all 0.3s ease;
+        }
+        
+        .btn-primary:active {
+            transform: scale(0.95);
+        }
+        
+        .btn-primary:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+        
+        .tab-active {
+            color: #FF6B6B;
+            position: relative;
+        }
+        
+        .tab-active::after {
+            content: '';
+            position: absolute;
+            bottom: -8px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 24px;
+            height: 3px;
+            background: linear-gradient(135deg, #FF6B6B 0%, #FF8E53 100%);
+            border-radius: 2px;
+        }
+        
+        .category-tag {
+            transition: all 0.2s ease;
+        }
+        
+        .category-tag.active {
+            background: linear-gradient(135deg, #FF6B6B 0%, #FF8E53 100%);
+            color: white;
+        }
+        
+        /* 隐藏滚动条但保留功能 */
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .hide-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        
+        /* 输入框样式 */
+        textarea:focus, input:focus {
+            outline: none;
+            border-color: #FF6B6B;
+            box-shadow: 0 0 0 3px rgba(255, 107, 107, 0.1);
+        }
+        
+        /* 删除按钮 */
+        .delete-btn {
+            opacity: 1;
+            transition: opacity 0.2s ease;
+        }
+        
+        /* 菜单列表样式 */
+        .menu-list-container {
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        
+        @media (min-width: 641px) {
+            .delete-btn {
+                opacity: 0;
+            }
+            
+            .menu-item:hover .delete-btn {
+                opacity: 1;
+            }
+        }
+        
+        @media (max-width: 640px) {
+            .delete-btn {
+                opacity: 1;
+            }
+            
+            .slot-item {
+                height: 60px;
+                font-size: 1.25rem;
+            }
+            
+            .slot-item.active {
+                font-size: 1.5rem;
+            }
+        }
+    </style>
+</head>
+<body class="text-gray-800">
+    <!-- 顶部导航 -->
+    <nav class="fixed top-0 left-0 right-0 bg-white/80 backdrop-blur-md z-50 border-b border-orange-100">
+        <div class="max-w-lg mx-auto px-4 py-3 flex items-center justify-between">
+            <h1 class="text-xl font-bold bg-gradient-to-r from-red-500 to-orange-400 bg-clip-text text-transparent">
+                🎲 今天吃什么
+            </h1>
+            <div class="flex space-x-6 text-sm font-medium">
+                <button id="tab-draw" class="tab-active transition-colors" onclick="switchTab('draw')">
+                    抽取
+                </button>
+                <button id="tab-manage" class="text-gray-500 transition-colors hover:text-gray-700" onclick="switchTab('manage')">
+                    管理
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- 主内容区 -->
+    <main class="pt-16 pb-20 max-w-lg mx-auto px-4">
+        
+        <!-- ========== 抽取页面 ========== -->
+        <div id="page-draw" class="space-y-6">
+            <!-- 分类筛选 -->
+            <div class="bg-white rounded-2xl p-4 shadow-sm">
+                <p class="text-sm text-gray-500 mb-3">选择分类</p>
+                <div id="category-filter" class="flex flex-wrap gap-2">
+                    <button class="category-tag active px-4 py-2 rounded-full bg-gray-100 text-sm font-medium" data-category="all">
+                        全部
+                    </button>
+                </div>
+            </div>
+
+            <!-- 抽奖机 -->
+            <div class="slot-machine rounded-3xl p-6">
+                <div class="text-center mb-4">
+                    <span class="text-sm text-gray-500">候选菜单</span>
+                    <span id="candidate-count" class="ml-2 px-2 py-1 bg-orange-100 text-orange-600 rounded-full text-xs font-medium">0</span>
+                </div>
+                
+                <!-- 老虎机窗口 -->
+                <div class="slot-window rounded-2xl h-32 mb-4 relative">
+                    <div id="slot-container" class="absolute inset-0 flex flex-col justify-center">
+                        <div id="slot-content" class="text-center">
+                            <div class="slot-item text-gray-400">点击按钮开始抽取</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 候选菜单预览（折叠） -->
+                <div class="border-t border-gray-100 pt-4">
+                    <button onclick="toggleMenuPreview()" class="w-full flex items-center justify-between text-sm text-gray-500 hover:text-gray-700">
+                        <span>查看候选菜单</span>
+                        <svg id="preview-arrow" class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                        </svg>
+                    </button>
+                    <div id="menu-preview" class="hidden mt-3 menu-list-container">
+                        <div id="preview-list" class="flex flex-wrap gap-2">
+                            <!-- 动态生成 -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 空状态 -->
+            <div id="empty-state" class="hidden text-center py-12">
+                <div class="text-6xl mb-4">🍽️</div>
+                <p class="text-gray-500 mb-2">还没有菜单哦</p>
+                <p class="text-sm text-gray-400">去管理页面添加一些美食吧～</p>
+            </div>
+
+            <!-- 抽取按钮 -->
+            <div class="fixed bottom-6 left-0 right-0 px-4 max-w-lg mx-auto">
+                <button id="draw-btn" onclick="startDraw()" class="btn-primary w-full py-4 rounded-2xl text-white font-bold text-lg shadow-lg shadow-red-300/50 flex items-center justify-center space-x-2">
+                    <span>🎰</span>
+                    <span>开始抽取</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- ========== 管理页面 ========== -->
+        <div id="page-manage" class="hidden space-y-6">
+            <!-- 添加菜单 -->
+            <div class="bg-white rounded-2xl p-4 shadow-sm">
+                <h2 class="font-bold text-lg mb-4 flex items-center">
+                    <span class="mr-2">📝</span>添加菜单
+                </h2>
+                
+                <!-- 分类选择 -->
+                <div class="mb-4">
+                    <label class="block text-sm text-gray-500 mb-2">选择分类</label>
+                    <select id="add-category" class="w-full px-4 py-3 rounded-xl bg-gray-50 border border-gray-200 text-sm">
+                        <option value="">-- 选择分类 --</option>
+                    </select>
+                </div>
+
+                <!-- 菜单输入 -->
+                <div class="mb-4">
+                    <label class="block text-sm text-gray-500 mb-2">菜单名称</label>
+                    <textarea id="menu-input" rows="4" placeholder="输入菜单名称，多个用换行或逗号分隔&#10;例如：&#10;红烧肉&#10;番茄炒蛋&#10;紫菜蛋花汤" class="w-full px-4 py-3 rounded-xl bg-gray-50 border border-gray-200 text-sm resize-none"></textarea>
+                </div>
+
+                <button onclick="addMenus()" class="btn-primary w-full py-3 rounded-xl text-white font-medium">
+                    添加菜单
+                </button>
+            </div>
+
+            <!-- 分类管理 -->
+            <div class="bg-white rounded-2xl p-4 shadow-sm">
+                <h2 class="font-bold text-lg mb-4 flex items-center">
+                    <span class="mr-2">🏷️</span>分类管理
+                </h2>
+                
+                <!-- 添加分类 -->
+                <div class="flex gap-2 mb-4">
+                    <input type="text" id="category-input" placeholder="新分类名称" class="flex-1 px-4 py-3 rounded-xl bg-gray-50 border border-gray-200 text-sm">
+                    <button onclick="addCategory()" class="btn-primary px-6 py-3 rounded-xl text-white font-medium whitespace-nowrap">
+                        添加
+                    </button>
+                </div>
+
+                <!-- 分类列表 -->
+                <div id="category-list" class="space-y-2">
+                    <!-- 动态生成 -->
+                </div>
+            </div>
+
+            <!-- 菜单列表 -->
+            <div class="bg-white rounded-2xl p-4 shadow-sm">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="font-bold text-lg flex items-center">
+                        <span class="mr-2">📋</span>菜单列表
+                    </h2>
+                    <span id="menu-count" class="text-sm text-gray-500">共 0 个</span>
+                </div>
+                
+                <div id="menu-list" class="space-y-2 max-h-80 overflow-y-auto hide-scrollbar">
+                    <!-- 动态生成 -->
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- 结果弹窗 -->
+    <div id="result-modal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="result-modal bg-white rounded-3xl p-8 max-w-sm w-full text-center">
+            <div class="text-6xl mb-4">🎉</div>
+            <p class="text-gray-500 mb-2">今天吃</p>
+            <h2 id="result-text" class="text-3xl font-bold bg-gradient-to-r from-red-500 to-orange-400 bg-clip-text text-transparent mb-2">
+                <!-- 结果 -->
+            </h2>
+            <p id="result-category" class="text-sm text-gray-400 mb-6">
+                <!-- 分类 -->
+            </p>
+            <button onclick="closeResult()" class="btn-primary w-full py-4 rounded-2xl text-white font-bold text-lg">
+                知道了
+            </button>
+        </div>
+    </div>
+
+    <!-- 确认删除弹窗 -->
+    <div id="confirm-modal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="confirm-modal bg-white rounded-3xl p-6 max-w-sm w-full text-center">
+            <div class="text-5xl mb-4">⚠️</div>
+            <p id="confirm-text" class="text-lg font-medium text-gray-700 mb-6">确定删除这个菜单吗？</p>
+            <div class="flex gap-3">
+                <button onclick="cancelDelete()" class="flex-1 py-3 px-4 rounded-2xl bg-gray-100 text-gray-600 font-medium hover:bg-gray-200 transition-colors">
+                    取消
+                </button>
+                <button onclick="confirmDelete()" class="flex-1 py-3 px-4 rounded-2xl bg-red-500 text-white font-medium hover:bg-red-600 transition-colors">
+                    删除
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ========== 数据管理 ==========
+        const STORAGE_KEY = 'randomMenuPicker_data';
+        
+        // 默认数据
+        const defaultCategories = ['主食', '配菜', '汤品'];
+        const defaultMenus = [
+            { id: 1, name: '红烧肉', category: '配菜' },
+            { id: 2, name: '番茄炒蛋', category: '配菜' },
+            { id: 3, name: '紫菜蛋花汤', category: '汤品' },
+            { id: 4, name: '白米饭', category: '主食' },
+            { id: 5, name: '炒青菜', category: '配菜' },
+            { id: 6, name: '排骨汤', category: '汤品' },
+            { id: 7, name: '糖醋里脊', category: '配菜' },
+            { id: 8, name: '蛋炒饭', category: '主食' },
+            { id: 9, name: '冬瓜汤', category: '汤品' },
+            { id: 10, name: '麻婆豆腐', category: '配菜' }
+        ];
+        
+        // 从本地存储加载数据
+        function loadData() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    const data = JSON.parse(saved);
+                    return {
+                        categories: data.categories || defaultCategories,
+                        menus: data.menus || defaultMenus
+                    };
+                }
+            } catch (e) {
+                console.error('加载数据失败:', e);
+            }
+            return {
+                categories: [...defaultCategories],
+                menus: [...defaultMenus]
+            };
+        }
+        
+        // 保存数据到本地存储
+        function saveData() {
+            try {
+                const data = {
+                    categories: categories,
+                    menus: menus
+                };
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+            } catch (e) {
+                console.error('保存数据失败:', e);
+            }
+        }
+        
+        // 初始化数据
+        const loadedData = loadData();
+        let categories = loadedData.categories;
+        let menus = loadedData.menus;
+        
+        let currentCategory = 'all';
+        let isDrawing = false;
+
+        // ========== 初始化 ==========
+        document.addEventListener('DOMContentLoaded', () => {
+            renderCategoryFilter();
+            renderSlotMachine();
+            renderMenuPreview();
+            renderCategorySelect();
+            renderCategoryList();
+            renderMenuList();
+        });
+
+        // ========== 页面切换 ==========
+        function switchTab(tab) {
+            const drawTab = document.getElementById('tab-draw');
+            const manageTab = document.getElementById('tab-manage');
+            const drawPage = document.getElementById('page-draw');
+            const managePage = document.getElementById('page-manage');
+
+            if (tab === 'draw') {
+                drawTab.classList.add('tab-active');
+                drawTab.classList.remove('text-gray-500');
+                manageTab.classList.remove('tab-active');
+                manageTab.classList.add('text-gray-500');
+                drawPage.classList.remove('hidden');
+                managePage.classList.add('hidden');
+                renderSlotMachine();
+                renderMenuPreview();
+            } else {
+                manageTab.classList.add('tab-active');
+                manageTab.classList.remove('text-gray-500');
+                drawTab.classList.remove('tab-active');
+                drawTab.classList.add('text-gray-500');
+                managePage.classList.remove('hidden');
+                drawPage.classList.add('hidden');
+                renderCategorySelect();
+                renderCategoryList();
+                renderMenuList();
+            }
+        }
+
+        // ========== 分类筛选渲染 ==========
+        function renderCategoryFilter() {
+            const container = document.getElementById('category-filter');
+            container.innerHTML = `
+                <button class="category-tag ${currentCategory === 'all' ? 'active' : ''} px-4 py-2 rounded-full bg-gray-100 text-sm font-medium" 
+                    onclick="setCategory('all')">
+                    全部 (${menus.length})
+                </button>
+            `;
+            
+            categories.forEach(cat => {
+                const count = menus.filter(m => m.category === cat).length;
+                container.innerHTML += `
+                    <button class="category-tag ${currentCategory === cat ? 'active' : ''} px-4 py-2 rounded-full bg-gray-100 text-sm font-medium" 
+                        onclick="setCategory('${cat}')">
+                        ${cat} (${count})
+                    </button>
+                `;
+            });
+        }
+
+        function setCategory(cat) {
+            currentCategory = cat;
+            renderCategoryFilter();
+            renderSlotMachine();
+            renderMenuPreview();
+        }
+
+        // ========== 老虎机渲染 ==========
+        function renderSlotMachine() {
+            const countEl = document.getElementById('candidate-count');
+            const slotContent = document.getElementById('slot-content');
+            
+            let filteredMenus = currentCategory === 'all' 
+                ? menus 
+                : menus.filter(m => m.category === currentCategory);
+            
+            countEl.textContent = filteredMenus.length;
+            
+            if (filteredMenus.length === 0) {
+                slotContent.innerHTML = '<div class="slot-item text-gray-400">还没有菜单，去添加一些吧</div>';
+                document.getElementById('empty-state').classList.remove('hidden');
+            } else {
+                document.getElementById('empty-state').classList.add('hidden');
+                // 显示第一个菜单作为默认
+                slotContent.innerHTML = `<div class="slot-item">${filteredMenus[0].name}</div>`;
+            }
+        }
+
+        // ========== 菜单预览 ==========
+        function renderMenuPreview() {
+            const previewList = document.getElementById('preview-list');
+            
+            let filteredMenus = currentCategory === 'all' 
+                ? menus 
+                : menus.filter(m => m.category === currentCategory);
+            
+            if (filteredMenus.length === 0) {
+                previewList.innerHTML = '<span class="text-gray-400 text-sm">暂无菜单</span>';
+                return;
+            }
+            
+            previewList.innerHTML = filteredMenus.map(menu => `
+                <span class="px-3 py-1 bg-orange-50 text-orange-600 rounded-full text-xs">${menu.name}</span>
+            `).join('');
+        }
+
+        function toggleMenuPreview() {
+            const preview = document.getElementById('menu-preview');
+            const arrow = document.getElementById('preview-arrow');
+            preview.classList.toggle('hidden');
+            arrow.style.transform = preview.classList.contains('hidden') ? '' : 'rotate(180deg)';
+        }
+
+        // ========== 抽奖逻辑 ==========
+        async function startDraw() {
+            if (isDrawing) return;
+            
+            let filteredMenus = currentCategory === 'all' 
+                ? menus 
+                : menus.filter(m => m.category === currentCategory);
+            
+            if (filteredMenus.length === 0) {
+                alert('请先添加一些菜单！');
+                switchTab('manage');
+                return;
+            }
+            
+            if (filteredMenus.length === 1) {
+                showResult(filteredMenus[0]);
+                return;
+            }
+            
+            isDrawing = true;
+            const btn = document.getElementById('draw-btn');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="animate-spin">🎰</span><span>抽取中...</span>';
+            
+            const slotContent = document.getElementById('slot-content');
+            
+            // 生成滚动序列（复制菜单列表以实现无缝滚动）
+            const scrollMenus = [...filteredMenus, ...filteredMenus, ...filteredMenus];
+            
+            // 随机选择获胜者
+            const winnerIndex = Math.floor(Math.random() * filteredMenus.length);
+            const winner = filteredMenus[winnerIndex];
+            
+            // 快速滚动动画（固定速度，不减速）
+            const totalSpins = 2;
+            const itemsPerSpin = filteredMenus.length;
+            const totalItems = totalSpins * itemsPerSpin + winnerIndex;
+            const speed = 30; // 固定速度
+            
+            // 执行滚动动画
+            for (let i = 0; i < totalItems; i++) {
+                currentIndex = i % scrollMenus.length;
+                const menu = scrollMenus[currentIndex];
+                
+                slotContent.innerHTML = `
+                    <div class="slot-item active">${menu.name}</div>
+                `;
+                
+                await sleep(speed);
+            }
+            
+            // 显示最终结果
+            slotContent.innerHTML = `
+                <div class="slot-item active" style="animation: pulse-glow 1s ease-in-out infinite;">${winner.name}</div>
+            `;
+            
+            await sleep(500);
+            
+            // 显示结果弹窗
+            showResult(winner);
+            
+            // 重置按钮
+            setTimeout(() => {
+                isDrawing = false;
+                btn.disabled = false;
+                btn.innerHTML = '<span>🎰</span><span>开始抽取</span>';
+            }, 500);
+        }
+
+        function showResult(menu) {
+            document.getElementById('result-text').textContent = menu.name;
+            document.getElementById('result-category').textContent = `分类：${menu.category}`;
+            document.getElementById('result-modal').classList.remove('hidden');
+        }
+
+        function closeResult() {
+            document.getElementById('result-modal').classList.add('hidden');
+        }
+
+        function sleep(ms) {
+            return new Promise(resolve => setTimeout(resolve, ms));
+        }
+
+        // ========== 管理页面功能 ==========
+        function renderCategorySelect() {
+            const select = document.getElementById('add-category');
+            select.innerHTML = '<option value="">-- 选择分类 --</option>';
+            categories.forEach(cat => {
+                select.innerHTML += `<option value="${cat}">${cat}</option>`;
+            });
+        }
+
+        function renderCategoryList() {
+            const list = document.getElementById('category-list');
+            if (categories.length === 0) {
+                list.innerHTML = '<p class="text-gray-400 text-sm text-center py-4">暂无分类</p>';
+                return;
+            }
+            
+            list.innerHTML = categories.map((cat, index) => {
+                const count = menus.filter(m => m.category === cat).length;
+                return `
+                    <div class="flex items-center justify-between p-3 bg-gray-50 rounded-xl">
+                        <div>
+                            <span class="font-medium">${cat}</span>
+                            <span class="text-xs text-gray-400 ml-2">${count} 个菜单</span>
+                        </div>
+                        <button onclick="deleteCategory(${index})" class="text-red-400 hover:text-red-600 p-2">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                            </svg>
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderMenuList() {
+            const list = document.getElementById('menu-list');
+            const countEl = document.getElementById('menu-count');
+            
+            countEl.textContent = `共 ${menus.length} 个`;
+            
+            if (menus.length === 0) {
+                list.innerHTML = '<p class="text-gray-400 text-sm text-center py-4">暂无菜单</p>';
+                return;
+            }
+            
+            list.innerHTML = menus.map((menu, index) => 
+                '<div class="menu-item flex items-center justify-between p-3 bg-gray-50 rounded-xl">' +
+                    '<div>' +
+                        '<span class="font-medium">' + menu.name + '</span>' +
+                        '<span class="text-xs text-gray-400 ml-2">' + menu.category + '</span>' +
+                    '</div>' +
+                    '<button onclick="deleteMenu(' + index + ')" class="delete-btn text-red-400 hover:text-red-600 p-2" type="button">' +
+                        '🗑️' +
+                    '</button>' +
+                '</div>'
+            ).join('');
+        }
+
+        function addCategory() {
+            const input = document.getElementById('category-input');
+            const name = input.value.trim();
+            
+            if (!name) {
+                alert('请输入分类名称');
+                return;
+            }
+            
+            if (categories.includes(name)) {
+                alert('分类已存在');
+                return;
+            }
+            
+            categories.push(name);
+            input.value = '';
+            saveData();
+            renderCategorySelect();
+            renderCategoryList();
+            renderCategoryFilter();
+        }
+
+
+
+        function addMenus() {
+            const category = document.getElementById('add-category').value;
+            const input = document.getElementById('menu-input');
+            const text = input.value.trim();
+            
+            if (!category) {
+                alert('请选择分类');
+                return;
+            }
+            
+            if (!text) {
+                alert('请输入菜单名称');
+                return;
+            }
+            
+            // 解析菜单（支持换行或逗号分隔）
+            const names = text.split(/[\n,，]/).map(n => n.trim()).filter(n => n);
+            
+            if (names.length === 0) {
+                alert('请输入有效的菜单名称');
+                return;
+            }
+            
+            // 添加菜单
+            let added = 0;
+            names.forEach(name => {
+                if (!menus.some(m => m.name === name && m.category === category)) {
+                    menus.push({
+                        id: Date.now() + Math.random(),
+                        name: name,
+                        category: category
+                    });
+                    added++;
+                }
+            });
+            
+            input.value = '';
+            saveData();
+            renderMenuList();
+            renderCategoryFilter();
+            renderCategoryList();
+            
+            alert(`成功添加 ${added} 个菜单！`);
+        }
+
+        // 删除确认相关
+        let pendingDeleteIndex = null;
+        let pendingDeleteType = null; // 'menu' or 'category'
+
+        function deleteMenu(index) {
+            pendingDeleteIndex = index;
+            pendingDeleteType = 'menu';
+            document.getElementById('confirm-text').textContent = '确定删除这个菜单吗？';
+            document.getElementById('confirm-modal').classList.remove('hidden');
+        }
+
+        function deleteCategory(index) {
+            pendingDeleteIndex = index;
+            pendingDeleteType = 'category';
+            document.getElementById('confirm-text').textContent = '确定删除这个分类吗？该分类下的菜单也会被删除。';
+            document.getElementById('confirm-modal').classList.remove('hidden');
+        }
+
+        function confirmDelete() {
+            document.getElementById('confirm-modal').classList.add('hidden');
+            
+            if (pendingDeleteType === 'menu') {
+                menus.splice(pendingDeleteIndex, 1);
+            } else if (pendingDeleteType === 'category') {
+                const cat = categories[pendingDeleteIndex];
+                categories.splice(pendingDeleteIndex, 1);
+                menus = menus.filter(m => m.category !== cat);
+            }
+            
+            saveData();
+            renderMenuList();
+            renderCategoryFilter();
+            renderCategoryList();
+            
+            pendingDeleteIndex = null;
+            pendingDeleteType = null;
+        }
+
+        function cancelDelete() {
+            document.getElementById('confirm-modal').classList.add('hidden');
+            pendingDeleteIndex = null;
+            pendingDeleteType = null;
+        }
+        
+        // 全局错误处理
+        window.onerror = function(msg, url, line) {
+            console.error('Error: ' + msg + '\nURL: ' + url + '\nLine: ' + line);
+            alert('发生错误: ' + msg);
+            return false;
+        };
+
+        // 点击弹窗外部关闭
+        document.getElementById('result-modal').addEventListener('click', (e) => {
+            if (e.target.id === 'result-modal') {
+                closeResult();
+            }
+        });
+    </script>
+</body>
+</html>
